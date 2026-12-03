@@ -1,0 +1,291 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Админ-панель — Распознавание лиц</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: #0f172a; color: #f8fafc; }
+    .container { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    h1 { margin: 0; font-size: 24px; }
+    .nav-link { color: #93c5fd; text-decoration: none; background: #1e293b; padding: 8px 14px; border-radius: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input[type="text"], input[type="file"] {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569;
+      background: #0f172a; color: #f8fafc; margin-bottom: 14px;
+    }
+    button {
+      padding: 9px 14px; border: 0; border-radius: 8px; font-weight: 600;
+      cursor: pointer; background: #3b82f6; color: #fff;
+    }
+    button.secondary { background: #334155; }
+    button.success { background: #16a34a; }
+    button.danger { background: #dc2626; }
+    .msg { margin-top: 10px; font-size: 14px; color: #86efac; min-height: 20px; }
+    .msg.err { color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #334155; text-align: left; vertical-align: middle; }
+    th { color: #94a3b8; font-weight: 600; }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .thumb-wrap { position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+    .thumb-wrap img { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; border: 1px solid #475569; }
+    .thumb-del { font-size: 10px; padding: 2px 5px; background: #991b1b; }
+    .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge { padding: 3px 8px; border-radius: 999px; font-size: 12px; background: #0f172a; color: #cbd5e1; }
+    .badge.ok { background: #14532d; color: #86efac; }
+    .badge.warn { background: #7f1d1d; color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Административная панель</h1>
+      <a class="nav-link" href="/">Открыть мобильную камеру (/)</a>
+    </header>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Добавить человека</h2>
+        <form id="createForm">
+          <label for="personId">Уникальный ID</label>
+          <input id="personId" name="person_id" type="text" placeholder="Например: 001 или FAM-MAMA" required />
+
+          <label for="fullName">ФИО</label>
+          <input id="fullName" name="full_name" type="text" placeholder="Например: Иванова Анна Сергеевна" required />
+
+          <label for="photos">Фотографии (одна или несколько)</label>
+          <input id="photos" name="files" type="file" accept="image/*" multiple required />
+
+          <button class="success" type="submit">Сохранить в базу</button>
+        </form>
+        <div id="formMsg" class="msg"></div>
+      </div>
+
+      <div class="card">
+        <h2>Редактировать запись</h2>
+        <form id="editForm">
+          <label for="editOldId">Текущий ID</label>
+          <input id="editOldId" type="text" readonly />
+
+          <label for="editNewId">Новый уникальный ID</label>
+          <input id="editNewId" type="text" required />
+
+          <label for="editFullName">Новое ФИО</label>
+          <input id="editFullName" type="text" required />
+
+          <div class="actions">
+            <button type="submit">Сохранить изменения</button>
+            <button type="button" class="secondary" onclick="resetEditForm()">Отмена</button>
+          </div>
+        </form>
+        <div id="editMsg" class="msg"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Зарегистрированные люди</h2>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>ФИО</th>
+              <th>Фотографии</th>
+              <th>Добавить фото</th>
+              <th>Действия</th>
+            </tr>
+          </thead>
+          <tbody id="personsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2 style="margin:0;">История распознаваний</h2>
+        <button class="secondary" onclick="loadLogs()">Обновить журнал</button>
+      </div>
+      <div style="overflow-x: auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Время</th>
+              <th>Статус / ФИО</th>
+              <th>ID</th>
+              <th>Уверенность</th>
+              <th>Дистанция</th>
+            </tr>
+          </thead>
+          <tbody id="logsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const personsBody = document.getElementById("personsBody");
+    const logsBody = document.getElementById("logsBody");
+    const formMsg = document.getElementById("formMsg");
+    const editMsg = document.getElementById("editMsg");
+
+    function setMsg(el, text, isErr = false) {
+      el.textContent = text;
+      el.className = isErr ? "msg err" : "msg";
+    }
+
+    async function loadPersons() {
+      const res = await fetch("/api/persons");
+      const data = await res.json();
+      personsBody.innerHTML = "";
+
+      if (!data.persons || data.persons.length === 0) {
+        personsBody.innerHTML = `<tr><td colspan="5">Пока никого не добавлено.</td></tr>`;
+        return;
+      }
+
+      for (const p of data.persons) {
+        const thumbsHtml = (p.samples || []).map((s) => `
+          <div class="thumb-wrap">
+            <img src="/${s.photo_path}" alt="${p.full_name}" />
+            <button class="thumb-del" onclick="deleteSample(${s.id})">✕</button>
+          </div>
+        `).join("");
+
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(p.id)}</strong></td>
+          <td>${escapeHtml(p.full_name)}</td>
+          <td><div class="thumbs">${thumbsHtml || '<span class="badge">Нет фото</span>'}</div></td>
+          <td>
+            <input type="file" accept="image/*" multiple id="addFiles_${escapeAttr(p.id)}" style="width:180px; margin:0 0 6px; padding:4px;" />
+            <button class="secondary" onclick="addMorePhotos('${escapeJs(p.id)}')">+ Фото</button>
+          </td>
+          <td>
+            <div class="actions">
+              <button onclick="startEdit('${escapeJs(p.id)}', '${escapeJs(p.full_name)}')">Изменить</button>
+              <button class="danger" onclick="deletePerson('${escapeJs(p.id)}')">Удалить</button>
+            </div>
+          </td>
+        `;
+        personsBody.appendChild(tr);
+      }
+    }
+
+    async function loadLogs() {
+      const res = await fetch("/api/logs?limit=50");
+      const data = await res.json();
+      logsBody.innerHTML = "";
+
+      if (!data.logs || data.logs.length === 0) {
+        logsBody.innerHTML = `<tr><td colspan="5">История пока пуста.</td></tr>`;
+        return;
+      }
+
+      for (const row of data.logs) {
+        const isKnown = Boolean(row.person_id);
+        const badgeClass = isKnown ? "badge ok" : "badge warn";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(row.recognized_at)}</td>
+          <td><span class="${badgeClass}">${escapeHtml(row.matched_name)}</span></td>
+          <td>${row.person_id ? escapeHtml(row.person_id) : "—"}</td>
+          <td>${row.confidence > 0 ? row.confidence + "%" : "—"}</td>
+          <td>${row.distance !== null && row.distance !== undefined ? row.distance : "—"}</td>
+        `;
+        logsBody.appendChild(tr);
+      }
+    }
+
+    document.getElementById("createForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setMsg(formMsg, "Обработка фотографий...");
+      const fd = new FormData(e.target);
+      const res = await fetch("/api/persons", { method: "POST", body: fd });
+      const data = await res.json();
+      setMsg(formMsg, data.message, !data.ok);
+      if (data.ok) {
+        e.target.reset();
+        await loadPersons();
+      }
+    });
+
+    function startEdit(id, name) {
+      document.getElementById("editOldId").value = id;
+      document.getElementById("editNewId").value = id;
+      document.getElementById("editFullName").value = name;
+      setMsg(editMsg, "");
+    }
+
+    function resetEditForm() {
+      document.getElementById("editOldId").value = "";
+      document.getElementById("editNewId").value = "";
+      document.getElementById("editFullName").value = "";
+      setMsg(editMsg, "");
+    }
+
+    document.getElementById("editForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const oldId = document.getElementById("editOldId").value;
+      if (!oldId) {
+        setMsg(editMsg, "Сначала нажмите «Изменить» у нужного человека в таблице.", true);
+        return;
+      }
+      const fd = new FormData();
+      fd.append("new_id", document.getElementById("editNewId").value);
+      fd.append("full_name", document.getElementById("editFullName").value);
+
+      const res = await fetch(`/api/persons/${encodeURIComponent(oldId)}`, { method: "PUT", body: fd });
+      const data = await res.json();
+      setMsg(editMsg, data.message, !data.ok);
+      if (data.ok) {
+        resetEditForm();
+        await loadPersons();
+      }
+    });
+
+    async function addMorePhotos(personId) {
+      const input = document.getElementById("addFiles_" + personId);
+      if (!input || !input.files.length) {
+        alert("Выберите одно или несколько фото.");
+        return;
+      }
+      const fd = new FormData();
+      for (const file of input.files) {
+        fd.append("files", file);
+      }
+      const res = await fetch(`/api/persons/${encodeURIComponent(personId)}/samples`, { method: "POST", body: fd });
+      const data = await res.json();
+      alert(data.message);
+      await loadPersons();
+    }
+
+    async function deletePerson(personId) {
+      if (!confirm(`Удалить человека с ID "${personId}" и все его фото?`)) return;
+      await fetch(`/api/persons/${encodeURIComponent(personId)}`, { method: "DELETE" });
+      await loadPersons();
+    }
+
+    async function deleteSample(sampleId) {
+      if (!confirm("Удалить эту фотографию?")) return;
+      await fetch(`/api/samples/${sampleId}`, { method: "DELETE" });
+      await loadPersons();
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+    function escapeAttr(str) { return escapeHtml(str).replace(/\s+/g, "_"); }
+    function escapeJs(str) { return String(str ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"); }
+
+    loadPersons();
+    loadLogs();
+  </script>
+</body>
+</html>
